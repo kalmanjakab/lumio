@@ -21,6 +21,7 @@ import {
   undo as undoState,
   type FlashcardsSettings,
   type FlashcardsState,
+  reorderRemaining,
 } from "@/lib/flashcards-engine";
 import { useSettings } from "../providers";
 import { Sheet, SheetGroup, ConfirmDialog } from "../sheet";
@@ -328,11 +329,8 @@ export function FlashcardsMode({ material, cards: allCards, serverData }: { mate
           checked={settings.shuffle}
           onChange={(v) => {
             changeSettings({ shuffle: v });
-            const ids = cards.map((c) => c.id);
-            const fresh = newFlashcardsState(ids, v);
-            setState(fresh);
-            persist(fresh);
-            setFlipped(false);
+            // A haladás megmarad: csak a hátralévő kártyák sorrendje változik.
+            update((s) => reorderRemaining(s, cards.map((c) => c.id), v));
           }}
         />
         <div className="py-3">

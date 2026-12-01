@@ -32,6 +32,20 @@ export function newFlashcardsState(cardIds: string[], shuffle: boolean, rnd?: ()
   return { v: 1, queue: shuffle ? shuffleArray(cardIds, rnd) : cardIds.slice(), index: 0, known: [], learning: [], round: 1, done: cardIds.length === 0, history: [] };
 }
 
+/**
+ * Keverés be- vagy kikapcsolása menet közben: a már látott kártyák és az eredmények maradnak,
+ * csak a még hátralévő kártyák sorrendje változik (keverve, vagy vissza az eredeti sorrendbe).
+ * Az éppen látható kártya is a helyén marad.
+ */
+export function reorderRemaining(state: FlashcardsState, cardIds: string[], shuffle: boolean, rnd?: () => number): FlashcardsState {
+  if (state.done) return state;
+  const seen = state.queue.slice(0, state.index + 1);
+  const rest = state.queue.slice(state.index + 1);
+  const restSet = new Set(rest);
+  const ordered = shuffle ? shuffleArray(rest, rnd) : cardIds.filter((id) => restSet.has(id));
+  return { ...state, queue: [...seen, ...ordered] };
+}
+
 /** Betöltött állapot összefésülése az aktuális kártyalistával (törölt kártyák kiszűrése). */
 export function reconcileState(state: unknown, cardIds: string[]): FlashcardsState | null {
   const s = state as FlashcardsState | null;

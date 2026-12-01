@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answer, browse, continueWithLearning, hintFor, newFlashcardsState, reconcileState, undo } from "@/lib/flashcards-engine";
+import { answer, browse, continueWithLearning, hintFor, newFlashcardsState, reconcileState, reorderRemaining, undo } from "@/lib/flashcards-engine";
 
 describe("Kártyák mód", () => {
   it("rendez tudom / még tanulom szerint és a végén kész", () => {
@@ -10,6 +10,23 @@ describe("Kártyák mód", () => {
     expect(s.done).toBe(true);
     expect(s.known).toEqual(["a", "c"]);
     expect(s.learning).toEqual(["b"]);
+  });
+  it("keverés kapcsolása nem nullázza a haladást", () => {
+    const ids = ["a", "b", "c", "d", "e"];
+    let s = newFlashcardsState(ids, false);
+    s = answer(s, "known");
+    s = answer(s, "learning");
+    const rev = () => 0; // determinisztikus keverés
+    const mixed = reorderRemaining(s, ids, true, rev);
+    expect(mixed.index).toBe(2);
+    expect(mixed.known).toEqual(["a"]);
+    expect(mixed.learning).toEqual(["b"]);
+    expect(mixed.queue.slice(0, 3)).toEqual(["a", "b", "c"]);
+    expect([...mixed.queue].sort()).toEqual(ids);
+    expect(mixed.queue.slice(3)).not.toEqual(["d", "e"]);
+    const back = reorderRemaining(mixed, ids, false);
+    expect(back.queue).toEqual(ids);
+    expect(back.index).toBe(2);
   });
   it("visszavonás", () => {
     let s = newFlashcardsState(["a", "b"], false);
