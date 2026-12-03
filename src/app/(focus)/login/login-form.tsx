@@ -8,6 +8,7 @@ import { Button, PasswordField, Segmented, TextField } from "@/components/ui";
 import { Logo } from "@/components/logo";
 import { api, ApiClientError } from "@/lib/client/api";
 import { importGuestDataAfterLogin } from "@/lib/client/study-store";
+import { clearOffline } from "@/lib/client/offline";
 import { USERNAME_RE } from "@/lib/validation";
 
 export function LoginForm({ initialMode, next }: { initialMode: "login" | "register"; next: string }) {
@@ -36,6 +37,8 @@ export function LoginForm({ initialMode, next }: { initialMode: "login" | "regis
     try {
       await api(`/api/auth/${mode}`, { method: "POST", body: { username: username.trim(), password } });
       await importGuestDataAfterLogin();
+      // A vendégként tárolt oldalak helyett a fiók oldalai kerülnek majd a tárba.
+      await clearOffline();
       window.location.href = next;
     } catch (e) {
       setBusy(false);

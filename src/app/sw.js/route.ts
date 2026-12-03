@@ -9,11 +9,18 @@ function script() {
   // A cache nevében a build ideje is benne van, így a cache-ek időrendbe rendezhetők.
   const cacheName = `flashly-static-${String(BUILD_TIME).padStart(15, "0")}-${BUILD_ID}`;
   return `/* Flashly service worker – build ${BUILD_ID}
-   Csak a nyilvános statikus fájlokat (JS, CSS, ikonok) és az offline oldalt tárolja.
-   HTML oldalt, API-választ, fiók- és profiladatot SOHA nem tesz gyorsítótárba. */
+   Offline működés: a statikus fájlokat (JS, CSS, ikonok), a meglátogatott (és a háttérben előre letöltött)
+   oldalakat és a kártyaképeket tárolja, hogy az app net nélkül is működjön. API-választ nem tárol.
+   Kijelentkezéskor az app törli az oldal- és képtárat (flashly:clear-user üzenet). */
 const BUILD_ID = ${JSON.stringify(BUILD_ID)};
 const STATIC_CACHE = ${JSON.stringify(cacheName)};
 const CACHE_PREFIX = "flashly-static-";
+// Az oldalak HTML-je a build JS-fájljaira hivatkozik, ezért az oldaltár buildhez kötött.
+const PAGES_CACHE = "flashly-pages-" + STATIC_CACHE.slice(CACHE_PREFIX.length);
+const PAGES_PREFIX = "flashly-pages-";
+const IMG_CACHE = "flashly-img-v1";
+const IMG_MAX = 1500;
+const NO_CACHE_PAGES = ["/login", "/adm-internal", "/offline", "/api/"];
 const OFFLINE_URL = "/offline";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon.svg", "/manifest.webmanifest"];
 
@@ -23,13 +30,113 @@ async function precacheOfflineAssets(cache) {
   try {
     const res = await cache.match(OFFLINE_URL);
     if (!res) return;
-    const html = await res.text();
+    await precacheAssetsOf(await res.text(), cache);
+  } catch (e) {
+    /* nincs teendő */
+  }
+}
+
+// Egy oldal HTML-jéből a hozzá tartozó /_next/static fájlok letöltése (ami még nincs meg).
+async function precacheAssetsOf(html, cache) {
+  try {
     const urls = new Set();
     const BACKSLASH = String.fromCharCode(92);
     for (const part of html.split(/["' <>]/)) {
       if (part.startsWith("/_next/static/") && part.length < 300) urls.add(part.split(BACKSLASH)[0]);
     }
-    await Promise.all([...urls].slice(0, 80).map((u) => cache.add(u).catch(() => {})));
+    const list = [...urls].slice(0, 120);
+    for (let i = 0; i < list.length; i += 8) {
+      await Promise.all(
+        list.slice(i, i + 8).map(async (u) => {
+          if (await caches.match(u)) return;
+          await cache.add(u).catch(() => {});
+        }),
+      );
+    }
+  } catch (e) {
+    /* nincs teendő */
+  }
+}
+
+function cacheablePage(url) {
+  return url.origin === self.location.origin && !NO_CACHE_PAGES.some((p) => url.pathname === p || url.pathname.startsWith(p.endsWith("/") ? p : p + "/"));
+}
+
+function pageKey(url) {
+  return url.origin + url.pathname + url.search;
+}
+
+// Sikeres oldalválasz eltárolása (átirányított, hibás vagy nem HTML választ nem tárolunk).
+async function storePage(url, res) {
+  if (!res || !res.ok || res.redirected || res.type !== "basic") return false;
+  if (!(res.headers.get("content-type") || "").includes("text/html")) return false;
+  const cache = await caches.open(PAGES_CACHE);
+  await cache.put(pageKey(url), res);
+  return true;
+}
+
+async function cachedPage(url) {
+  const key = pageKey(url);
+  const own = await caches.open(PAGES_CACHE);
+  const hit = await own.match(key);
+  if (hit) return hit;
+  // Az előző build oldaltára is jó (a hozzá tartozó JS az előző statikus tárban még megvan).
+  const keys = (await caches.keys()).filter((k) => k.startsWith(PAGES_PREFIX) && k !== PAGES_CACHE).sort().reverse();
+  for (const k of keys) {
+    const h = await (await caches.open(k)).match(key);
+    if (h) return h;
+  }
+  return null;
+}
+
+// Háttérben előre letöltés: az app elküldi a fontos oldalak listáját, mi sorban eltároljuk őket.
+let warming = null;
+async function warm(urls) {
+  const staticCache = await caches.open(STATIC_CACHE);
+  let n = 0;
+  for (const raw of urls.slice(0, 600)) {
+    let url;
+    try {
+      url = new URL(raw, self.location.origin);
+    } catch (e) {
+      continue;
+    }
+    if (!cacheablePage(url)) continue;
+    try {
+      const res = await fetch(url.href, { credentials: "same-origin", headers: { Accept: "text/html" }, cache: "no-store" });
+      if (await storePage(url, res.clone())) {
+        n++;
+        // A tárolt oldal JS/CSS fájljai is kellenek offline.
+        await precacheAssetsOf(await res.text(), staticCache);
+      }
+    } catch (e) {
+      // Nincs net: abbahagyjuk, legközelebb folytatjuk.
+      break;
+    }
+  }
+  return n;
+}
+
+async function warmImages(urls) {
+  const cache = await caches.open(IMG_CACHE);
+  for (const raw of urls.slice(0, IMG_MAX)) {
+    try {
+      const url = new URL(raw, self.location.origin);
+      if (url.origin !== self.location.origin || !url.pathname.startsWith("/img/")) continue;
+      if (await cache.match(url.href)) continue;
+      const res = await fetch(url.href, { credentials: "same-origin" });
+      if (res.ok && res.type === "basic") await cache.put(url.href, res);
+    } catch (e) {
+      break;
+    }
+  }
+}
+
+async function trimImages() {
+  try {
+    const cache = await caches.open(IMG_CACHE);
+    const keys = await cache.keys();
+    if (keys.length > IMG_MAX) await Promise.all(keys.slice(0, keys.length - IMG_MAX).map((k) => cache.delete(k)));
   } catch (e) {
     /* nincs teendő */
   }
@@ -59,7 +166,9 @@ self.addEventListener("activate", (event) => {
       .then((keys) => {
         const ours = keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== STATIC_CACHE).sort().reverse();
         const keepPrev = ours.find((k) => k < STATIC_CACHE);
-        return Promise.all(keys.filter((k) => k !== STATIC_CACHE && k !== keepPrev).map((k) => caches.delete(k)));
+        const keepPrevPages = keepPrev ? PAGES_PREFIX + keepPrev.slice(CACHE_PREFIX.length) : null;
+        const keep = new Set([STATIC_CACHE, keepPrev, PAGES_CACHE, keepPrevPages, IMG_CACHE]);
+        return Promise.all(keys.filter((k) => !keep.has(k)).map((k) => caches.delete(k)));
       })
       .then(() => self.clients.claim()),
   );
@@ -68,6 +177,30 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   if (event.data === "flashly:skip-waiting") self.skipWaiting();
   if (event.data === "flashly:version" && event.ports && event.ports[0]) event.ports[0].postMessage(BUILD_ID);
+  const d = event.data;
+  if (d && typeof d === "object" && d.type === "flashly:warm" && Array.isArray(d.pages)) {
+    const port = event.ports && event.ports[0];
+    const run = (warming || Promise.resolve())
+      .then(() => warm(d.pages.filter((u) => typeof u === "string")))
+      .then((n) => (Array.isArray(d.images) ? warmImages(d.images.filter((u) => typeof u === "string")).then(() => n) : n))
+      .then((n) => {
+        if (port) port.postMessage({ ok: true, pages: n });
+      })
+      .catch(() => {
+        if (port) port.postMessage({ ok: false });
+      });
+    warming = run;
+    event.waitUntil(run);
+  }
+  if (d && typeof d === "object" && d.type === "flashly:clear-user") {
+    const port = event.ports && event.ports[0];
+    event.waitUntil(
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PAGES_PREFIX) || k === IMG_CACHE).map((k) => caches.delete(k))))
+        .then(() => port && port.postMessage({ ok: true })),
+    );
+  }
 });
 
 // ---------- Push értesítések ----------
@@ -143,6 +276,24 @@ self.addEventListener("fetch", (event) => {
   // API és minden más dinamikus kérés: mindig hálózat, semmi tárolás.
   if (url.pathname.startsWith("/api/") || url.pathname === "/sw.js") return;
 
+  // Kártyaképek: a tárolt példány azonnal jön (a kép azonosítója a tartalomhoz kötött), különben hálózat + tárolás.
+  if (url.pathname.startsWith("/img/")) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(IMG_CACHE);
+        const hit = await cache.match(req.url);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok && res.type === "basic") {
+          await cache.put(req.url, res.clone());
+          trimImages();
+        }
+        return res;
+      })(),
+    );
+    return;
+  }
+
   if (isPublicStatic(url)) {
     const immutable = url.pathname.startsWith("/_next/static/");
     event.respondWith(
@@ -163,9 +314,33 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (req.mode === "navigate") {
-    // Oldalak: mindig hálózatról (így mindig a legfrissebb HTML és JS jön).
-    // Ha nincs net, az offline oldal jön (abban nincs személyes adat).
-    event.respondWith(fetch(req).catch(() => caches.match(OFFLINE_URL)));
+    // Oldalak: elsősorban hálózatról (így mindig a legfrissebb jön), és a választ eltároljuk.
+    // Net nélkül (vagy ha a hálózat 6 másodpercig nem válaszol) a tárolt példány jön; ha az sincs, az offline oldal.
+    if (!cacheablePage(url)) {
+      event.respondWith(fetch(req).catch(() => caches.match(OFFLINE_URL)));
+      return;
+    }
+    event.respondWith(
+      (async () => {
+        const network = fetch(req).then(async (res) => {
+          storePage(url, res.clone()).catch(() => {});
+          return res;
+        });
+        const fallback = async () => (await cachedPage(url)) || (await caches.match(OFFLINE_URL));
+        let timer;
+        const slow = new Promise((resolve) => {
+          timer = setTimeout(async () => resolve((await cachedPage(url)) || null), 6000);
+        });
+        try {
+          const first = await Promise.race([network, slow.then((r) => r || network)]);
+          clearTimeout(timer);
+          return first;
+        } catch (e) {
+          clearTimeout(timer);
+          return fallback();
+        }
+      })(),
+    );
   }
 });
 `;

@@ -34,6 +34,8 @@ export type StudyData = {
   matchBestMs: number | null;
   // Ütemezett ismétlés állapota kártyánként.
   srs: Record<string, SrsCard>;
+  // A szerveroldali betöltés ideje (ms). Ennél későbbi helyi változásokat a kliens rárak az adatokra.
+  loadedAt?: number;
 };
 
 export type CardDTO = { id: string; term: string; definition: string; imageId: string | null };

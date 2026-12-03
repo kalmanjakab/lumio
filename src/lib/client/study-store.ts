@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { api, fireAndForget } from "./api";
+import { api, ApiClientError } from "./api";
+import { enqueue, localChanges } from "./outbox";
 import { localKeys, readLocal, removeLocal, writeLocal } from "./storage";
 import type { StudyData, ProgressEntry, TestResultRecord } from "@/lib/study-types";
 import type { SrsCard } from "@/lib/srs";
@@ -99,7 +100,7 @@ function flushReviews() {
   reviewTimer = null;
   for (const [materialId, cards] of pendingReviews) {
     const reviews = [...cards].map(([cardId, card]) => ({ cardId, card }));
-    for (let i = 0; i < reviews.length; i += 200) fireAndForget("/api/me/reviews", { materialId, reviews: reviews.slice(i, i + 200) });
+    for (let i = 0; i < reviews.length; i += 200) enqueue("/api/me/reviews", { materialId, reviews: reviews.slice(i, i + 200) });
   }
   pendingReviews.clear();
 }
@@ -133,7 +134,7 @@ export function createStudyStore(kind: Kind, materialId: string) {
     },
     saveModeSettings(mode: string, settings: unknown) {
       if (kind === "guest") writeLocal(k.settings(materialId, mode), settings);
-      else fireAndForget("/api/me/mode-settings", { materialId, mode, settings }, "PUT");
+      else enqueue("/api/me/mode-settings", { materialId, mode, settings }, "PUT");
     },
     saveStudyState(mode: string, state: unknown | null) {
       if (kind === "guest") {
@@ -142,7 +143,7 @@ export function createStudyStore(kind: Kind, materialId: string) {
           writeLocal(k.state(materialId, mode), { state, updatedAt: Date.now() });
           touchRecent(materialId, mode);
         }
-      } else fireAndForget("/api/me/study-state", { materialId, mode, state }, "PUT");
+      } else enqueue("/api/me/study-state", { materialId, mode, state }, "PUT");
     },
     saveProgress(updates: { cardId: string; level: number; streak: number; wrongDelta: number }[]) {
       if (updates.length === 0) return;
@@ -153,11 +154,11 @@ export function createStudyStore(kind: Kind, materialId: string) {
           cur[u.cardId] = { level: u.level, streak: u.streak, wrong: (prev?.wrong ?? 0) + u.wrongDelta, at: Date.now() };
         }
         writeLocal(k.progress(materialId), cur);
-      } else fireAndForget("/api/me/progress", { materialId, updates });
+      } else enqueue("/api/me/progress", { materialId, updates });
     },
     resetProgress() {
       if (kind === "guest") removeLocal(k.progress(materialId));
-      else fireAndForget("/api/me/progress", { materialId, reset: true });
+      else enqueue("/api/me/progress", { materialId, reset: true });
     },
     setStar(cardId: string, starred: boolean) {
       if (kind === "guest") {
@@ -165,7 +166,7 @@ export function createStudyStore(kind: Kind, materialId: string) {
         if (starred) cur.add(cardId);
         else cur.delete(cardId);
         writeLocal(k.starred(materialId), [...cur]);
-      } else fireAndForget("/api/me/starred", { materialId, cardId, starred });
+      } else enqueue("/api/me/starred", { materialId, cardId, starred });
     },
     async saveTestResult(result: Omit<TestResultRecord, "id" | "createdAt">): Promise<string | null> {
       if (kind === "guest") {
@@ -179,7 +180,12 @@ export function createStudyStore(kind: Kind, materialId: string) {
       try {
         const r = await api<{ id: string }>("/api/me/test-results", { method: "POST", body: { materialId, ...result } });
         return r.id;
-      } catch {
+      } catch (e) {
+        // Net nélkül: sorba állítjuk, és amint van net, elküldjük.
+        if (e instanceof ApiClientError && e.status === 0) {
+          enqueue("/api/me/test-results", { materialId, ...result });
+          return null;
+        }
         return null;
       }
     },
@@ -194,7 +200,8 @@ export function createStudyStore(kind: Kind, materialId: string) {
       try {
         const r = await api<{ bestMs: number }>("/api/me/match-times", { method: "POST", body: { materialId, ms } });
         return r.bestMs;
-      } catch {
+      } catch (e) {
+        if (e instanceof ApiClientError && e.status === 0) enqueue("/api/me/match-times", { materialId, ms });
         return ms;
       }
     },
@@ -205,12 +212,76 @@ export type StudyStore = ReturnType<typeof createStudyStore>;
 
 /** A szerverről kapott adatok (fiók) vagy a böngészőben tárolt adatok (vendég) egységes elérése. */
 export function useStudyData(kind: Kind, materialId: string, serverData: StudyData | null) {
-  const [data, setData] = useState<StudyData | null>(kind === "user" ? serverData : null);
+  // Az adatok csak a böngészőben állnak össze (a helyi tárolót a szerver nem látja), ezért az első kirajzolás „nem kész”.
+  const [data, setData] = useState<StudyData | null>(null);
   useEffect(() => {
     if (kind === "guest") setData(loadGuestStudyData(materialId));
-  }, [kind, materialId]);
+    // Fióknál a még el nem küldött (pl. offline) és a betöltés után küldött változásokat rárakjuk a szerver adataira.
+    else setData(serverData ? withLocalChanges(materialId, serverData) : null);
+  }, [kind, materialId, serverData]);
   const store = useMemo(() => createStudyStore(kind, materialId), [kind, materialId]);
   return { data, store, ready: data !== null };
+}
+
+/**
+ * A szerverről kapott adatokra rárakja a helyben tárolt változásokat: a még el nem küldötteket mindig,
+ * a már elküldötteket csak ha az oldal betöltése után történtek (pl. offline, gyorsítótárból nyitott oldalnál).
+ */
+export function withLocalChanges(materialId: string, base: StudyData): StudyData {
+  const since = base.loadedAt ?? 0;
+  const changes = localChanges().filter((c) => c.body.materialId === materialId && (c.pending || c.ts > since));
+  if (changes.length === 0) return base;
+  const d: StudyData = {
+    ...base,
+    modeSettings: { ...base.modeSettings },
+    studyState: { ...base.studyState },
+    progress: { ...base.progress },
+    starred: [...base.starred],
+    tests: [...base.tests],
+    srs: { ...base.srs },
+  };
+  for (const c of changes) {
+    const b = c.body as Record<string, unknown>;
+    switch (c.path) {
+      case "/api/me/study-state":
+        if (b.state == null) delete d.studyState[String(b.mode)];
+        else d.studyState[String(b.mode)] = b.state;
+        break;
+      case "/api/me/mode-settings":
+        d.modeSettings[String(b.mode)] = b.settings;
+        break;
+      case "/api/me/progress":
+        if (b.reset) d.progress = {};
+        else
+          for (const u of (b.updates as { cardId: string; level: number; streak: number; wrongDelta: number }[]) ?? []) {
+            const prev = d.progress[u.cardId];
+            d.progress[u.cardId] = { level: u.level, streak: u.streak, wrong: (prev?.wrong ?? 0) + (u.wrongDelta ?? 0), at: c.ts };
+          }
+        break;
+      case "/api/me/starred": {
+        const set = new Set(d.starred);
+        if (b.starred) set.add(String(b.cardId));
+        else set.delete(String(b.cardId));
+        d.starred = [...set];
+        break;
+      }
+      case "/api/me/reviews":
+        for (const r of (b.reviews as { cardId: string; card: SrsCard }[]) ?? []) d.srs[r.cardId] = r.card;
+        break;
+      case "/api/me/match-times":
+        if (typeof b.ms === "number") d.matchBestMs = d.matchBestMs == null ? b.ms : Math.min(d.matchBestMs, b.ms);
+        break;
+      case "/api/me/test-results": {
+        const { materialId: _m, ...rest } = b as Record<string, unknown>;
+        void _m;
+        const rec = rest as Omit<TestResultRecord, "id" | "createdAt">;
+        const dup = d.tests.some((t) => t.correct === rec.correct && t.total === rec.total && t.durationMs === rec.durationMs);
+        if (!dup) d.tests = [{ ...rec, id: `local-${c.id}`, createdAt: new Date(c.ts).toISOString() }, ...d.tests].slice(0, 10);
+        break;
+      }
+    }
+  }
+  return d;
 }
 
 /** Belépés után a vendégként gyűjtött adatok átküldése a fiókba, majd törlése az eszközről. */

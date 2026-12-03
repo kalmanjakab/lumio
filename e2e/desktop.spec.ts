@@ -62,7 +62,7 @@ test.describe("Admin felület", () => {
 });
 
 test.describe("Service worker", () => {
-  test("védett oldal és API-válasz nem kerül a gyorsítótárba", async ({ page }) => {
+  test("API-válasz nem kerül a tárba, az offline oldalban nincs védett adat", async ({ page }) => {
     const s = seed();
     await page.goto("/");
     await page.waitForFunction(async () => {
@@ -87,9 +87,8 @@ test.describe("Service worker", () => {
       return out;
     });
     expect(cached.length).toBeGreaterThan(0);
-    for (const p of cached) {
-      expect(p.startsWith("/_next/static/") || p.startsWith("/icons/") || p.startsWith("/avatars/") || ["/offline", "/manifest.webmanifest", "/favicon.ico"].includes(p), p).toBe(true);
-    }
+    // Offline működés: oldalak és statikus fájlok tárolódhatnak, API-válasz soha.
+    for (const p of cached) expect(p.startsWith("/api/"), p).toBe(false);
     // Az eltárolt offline oldalban nincs személyes vagy védett adat.
     const offlineHtml = await page.evaluate(async () => {
       for (const name of await caches.keys()) {

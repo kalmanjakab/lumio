@@ -4,9 +4,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from "next/navigation";
 import { DEFAULT_USER_SETTINGS, type UserSettings } from "@/lib/validation";
 import { readLocal, setCookie, writeLocal } from "@/lib/client/storage";
-import { api } from "@/lib/client/api";
+import { api, ApiClientError } from "@/lib/client/api";
+import { enqueue } from "@/lib/client/outbox";
 import { ToastProvider, useToast } from "./toast";
 import { AiWelcome } from "./ai/ai-welcome";
+import { OfflineSync } from "./offline/offline-sync";
 import { useTranslations } from "next-intl";
 import { configureActivity, onActivityEvent, recordActivity, retryPendingActivity, setActivityGoal } from "@/lib/client/activity";
 import { takeOfflineActivity } from "@/lib/client/offline";
@@ -127,7 +129,9 @@ export function SettingsProvider({
             .then(() => {
               if (body.locale) router.refresh();
             })
-            .catch(() => {
+            .catch((e) => {
+              // Net nélkül a beállítás a várólistába kerül, és később mentődik.
+              if (e instanceof ApiClientError && e.status === 0) enqueue("/api/me/settings", body, "PATCH");
               if (body.locale) router.refresh();
             });
         };
@@ -217,6 +221,7 @@ export function AppProviders({
       <InstallProvider>
         <ToastProvider>
           <ActivityBridge activity={activity} />
+          <OfflineSync />
           {children}
           <AiWelcome />
         </ToastProvider>

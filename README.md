@@ -93,7 +93,7 @@ Utána minden push a `main` ágra automatikusan települ.
 - **Napi cél és sorozat**: a napi cél megválaszolt kártyák száma (alapból 20). Minden nap, amikor teljesíted, nő a sorozat. Minden 7. nap után kapsz egy sorozatmentőt (legfeljebb 2), ez egy kihagyott napot fedez. A Statisztika oldalon naptár, heti összesítő és a kártyáid szintje (új, tanulás alatt, ismert, elsajátított) látszik.
 - **Értesítések**: a harang ikonnál az appon belül, és ha bekapcsolod (Beállítások → Értesítések), push üzenetként is: esti sorozat-figyelmeztetés, napi emlékeztető a választott órában, ritka visszahívó üzenet 3, 7, 14 és 30 nap kihagyás után, vasárnapi heti összefoglaló, új feladat és határidő. Este 10 és reggel 8 között nem megy ki semmi, és naponta legfeljebb 2 emlékeztető. iPhone-on előbb a kezdőképernyőre kell tenni az appot.
 - **Saját készletek**: fiókkal a Könyvtár „Sajátjaim” fülén készíthetsz saját készletet, vagy bármelyik látható készletet lemásolhatod magadnak. A saját készletet csak te látod.
-- **Offline**: nyilvános vagy saját készlet oldalán az „Offline mentés” gombbal elmented. Internet nélkül az app egy offline oldalt mutat, ahol a mentett készleteket kártyázhatod. Amit offline tanulsz, az a mai célba beszámít, amikor újra van net. Kijelentkezéskor az offline mentések törlődnek az eszközről.
+- **Offline (mindenkinél, automatikusan)**: az app a háttérben letölti az összes elérhető készletet (kártyákkal, képekkel), és eltárolja a fontos oldalakat (főoldal, könyvtár, statisztika, beállítások, a készletek oldalai és tanulási módjai). Net nélkül ezek ugyanúgy működnek. Amit offline csinálsz (haladás, csillagozás, ismétlés, teszteredmény, beállítás), az az eszközön egy várólistába kerül, és amint újra van net, magától elmegy a szerverre. Ha egy oldal még nincs letöltve, az offline oldal jön, ahol a letöltött készleteket kártyázhatod. Kijelentkezéskor minden letöltött adat törlődik az eszközről.
 - **AI funkciók** (csak akinek az admin bekapcsolta, és ha a `GROQ_API_KEY` be van állítva):
   - hibás válasz után a „Magyarázd el” gomb rövid magyarázatot ad, és megmondja, a beírt válaszod elfogadható volt-e;
   - „Memóriatrükk” bármelyik kártyához (a készlet oldalán a villanykörte ikon, és hibás válasz után);
@@ -126,7 +126,7 @@ Utána minden push a `main` ágra automatikusan települ.
 
 - **Szinonimák**: a gép csak a kártyán felsorolt alternatívákat ismeri fel szinonimaként. Minden másra ott a „Mégis jó volt” gomb, és ha be van állítva, az AI magyarázat megítéli a választ.
 - **Felolvasás**: a böngésző beépített hangjait használja. A minőség eszközfüggő, iPhone-on a telepített hangokon múlik.
-- **Offline**: csak a nyilvános és a saját készletek menthetők offline, és csak szövegként (kép nélkül). A védett csoportok tartalma szándékosan nem kerül az eszközre. Offline csak egyszerű kártyázás van; ami nem aznap történt, azt a sorozat már nem tudja jóváírni.
+- **Offline**: net nélkül új készletet létrehozni, szerkeszteni, csoportot feloldani, keresni és AI-t használni nem lehet. A letöltött oldalak a letöltéskori állapotot mutatják (a saját haladásod viszont mindig a legfrissebb). Új verzió kiadása után az oldalakat az app újra letölti, amikor legközelebb van net.
 - **Értesítések időzítése**: az emlékeztetők óránként egyszer mennek ki, így pár perces csúszás lehet. A Vercel Hobby csomagon a cron futások ideje egy órán belül változhat.
 
 ## Fejlesztőknek

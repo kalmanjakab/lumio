@@ -140,6 +140,7 @@ export async function loadStudyDataForUser(userId: string, materialId: string): 
     tests: testRows.map(toTestRecord),
     matchBestMs: matchRows[0]?.bestMs ?? null,
     srs: Object.fromEntries(reviewRows.map((r) => [r.cardId, rowToSrs(r)])),
+    loadedAt: Date.now(),
   };
 }
 

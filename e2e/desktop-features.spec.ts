@@ -70,22 +70,73 @@ test.describe("Új funkciók", () => {
     await expect(page.getByText("Ma már teljesítetted. Szép munka!")).toBeVisible();
   });
 
-  test("offline mentés: a mentett készlet az offline oldalon gyakorolható", async ({ page }) => {
+  test("offline: minden automatikusan letöltődik, net nélkül tanulható, és net visszatértekor mentődik", async ({ page }) => {
     const s = seed();
-    await page.goto(`/sets/${s.publicSetId}`);
-    await page.getByRole("button", { name: "Offline mentés" }).click();
-    await expect(page.getByRole("button", { name: "Offline mentés törlése" })).toBeVisible();
-    // Megvárjuk, hogy a service worker átvegye az irányítást, aztán tényleg lekapcsoljuk a netet.
-    await page.reload();
-    await page.waitForFunction(async () => Boolean((await navigator.serviceWorker.ready) && navigator.serviceWorker.controller), null, { timeout: 20_000 });
-    await page.waitForTimeout(1000);
+    await registerViaUi(page, uniqueName("off"));
+    await page.waitForFunction(async () => Boolean((await navigator.serviceWorker.ready) && navigator.serviceWorker.controller), null, { timeout: 30_000 });
+    // A háttér-letöltés a készletek oldalait és tanulási módjait is eltárolja (külön gomb nélkül).
+    const target = `/sets/${s.publicSetId}/flashcards`;
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async (path) => {
+            for (const name of await caches.keys()) {
+              if (!name.startsWith("flashly-pages-")) continue;
+              if (await (await caches.open(name)).match(new URL(path, location.origin).href)) return true;
+            }
+            return false;
+          }, target),
+        { timeout: 60_000, intervals: [1000] },
+      )
+      .toBe(true);
+    expect(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("flashly:off:set:")))).toBe(true);
+    // Az API-válaszok sosem kerülnek a tárba.
+    const apiCached = await page.evaluate(async () => {
+      for (const name of await caches.keys()) for (const r of await (await caches.open(name)).keys()) if (new URL(r.url).pathname.startsWith("/api/")) return true;
+      return false;
+    });
+    expect(apiCached).toBe(false);
+
     await page.context().setOffline(true);
-    await page.goto(`/sets/${s.publicSetId}/learn`).catch(() => {});
-    await expect(page.getByText("Offline mentett készletek")).toBeVisible();
-    await page.getByRole("button", { name: /Gyakorlás/ }).first().click();
-    await page.getByRole("button", { name: "Tudom" }).click();
-    await expect(page.getByText(/2 \/ \d+/)).toBeVisible();
+    await page.goto(target);
+    await expect(page.getByText("1 / 7")).toBeVisible();
+    await expect(page.getByText(/Offline vagy/)).toBeVisible();
+    await page.locator("body").click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(400);
+    await expect(page.getByText("2 / 7")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(400);
+    await expect(page.getByText("3 / 7")).toBeVisible();
+    await expect(page.getByText(/változás vár mentésre/)).toBeVisible();
+    // Újratöltés net nélkül: a haladás megmarad.
+    await page.waitForTimeout(1200);
+    await page.reload();
+    await expect(page.getByText("3 / 7")).toBeVisible();
+    // Egy másik, eltárolt oldal is megnyílik net nélkül.
+    await page.goto("/library");
+    await expect(page.getByRole("heading", { name: "Könyvtár" })).toBeVisible();
+
+    // Net vissza: a várólista kiürül, és a szerver is tudja a haladást.
     await page.context().setOffline(false);
+    await page.goto(target);
+    await expect(page.getByText(/Offline vagy|változás/)).toHaveCount(0, { timeout: 20_000 });
+    const fresh = await page.request.get(target);
+    expect(fresh.status()).toBe(200);
+    await page.reload();
+    await expect(page.getByText("3 / 7")).toBeVisible();
+
+    // Kijelentkezéskor minden eltárolt adat törlődik az eszközről.
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Kijelentkezés" }).click();
+    await page.waitForURL("/");
+    const left = await page.evaluate(async () => ({
+      caches: (await caches.keys()).filter((k) => k.startsWith("flashly-pages-") || k.startsWith("flashly-img-")).length,
+      sets: Object.keys(localStorage).filter((k) => k.startsWith("flashly:off:set:")).length,
+    }));
+    // A kijelentkezés utáni főoldal (vendégként) újra eltárolódhat, de a fiók készletei nem maradnak.
+    expect(left.sets).toBe(0);
+    expect(left.caches).toBeLessThanOrEqual(1);
   });
 
   test("tanári feladat: kiosztás, a tag látja és értesítést kap", async () => {

@@ -61,6 +61,9 @@ async function flush() {
       "/api/me/activity",
       { method: "POST", body: { items, reviews }, keepalive: true },
     );
+    // A tartalékként eltett (el nem küldött) mennyiség most ment el: a tárolt példányt is frissítjük, hogy ne menjen el kétszer.
+    if (pendingItems > 0) persistPending();
+    else writeLocal(PENDING_KEY, null);
     set({ today: r.today, items: r.items + pendingItems, goal: r.goal, goalMet: r.goalMet, streak: r.streak });
     if (r.goalJustMet) emit({ goalJustMet: true, earnedFreeze: r.earnedFreeze, frozenDays: r.frozenDays, streak: r.streak.current });
   } catch {
@@ -133,6 +136,10 @@ export function flushActivity() {
 }
 
 if (typeof window !== "undefined") {
+  // Ha visszajön a net, a közben összegyűlt (offline) aktivitás azonnal elmegy.
+  window.addEventListener("online", () => {
+    if (kind === "user" && pendingItems > 0 && !timer) timer = setTimeout(flush, 1000);
+  });
   window.addEventListener("pagehide", flushActivity);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") flushActivity();

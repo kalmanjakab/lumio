@@ -11,6 +11,7 @@ import { Sheet, ConfirmDialog } from "../sheet";
 import { Button, PasswordField, Segmented, Switch, cn } from "../ui";
 import { useToast } from "../toast";
 import { clearOffline } from "@/lib/client/offline";
+import { flushOutbox } from "@/lib/client/outbox";
 import { api, ApiClientError } from "@/lib/client/api";
 import { playSound } from "@/lib/client/sound";
 import { speak } from "@/lib/client/tts";
@@ -81,8 +82,9 @@ export function SettingsView({ groups }: { groups: Group[] }) {
             <Row
               icon={<LogOut className="size-5 text-muted" aria-hidden />}
               onClick={async () => {
+                await flushOutbox().catch(() => {});
                 await api("/api/auth/logout", { method: "POST", body: {} }).catch(() => {});
-    clearOffline();
+                await clearOffline();
                 window.location.href = "/";
               }}
             >
@@ -508,6 +510,7 @@ function DeleteAccountSheet({ open, onClose }: { open: boolean; onClose: () => v
           setBusy(true);
           try {
             await api("/api/me/account", { method: "DELETE", body: { password: pw } });
+            await clearOffline();
             window.location.href = "/";
           } catch (e) {
             setBusy(false);

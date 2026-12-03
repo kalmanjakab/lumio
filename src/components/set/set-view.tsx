@@ -11,7 +11,7 @@ import { useSettings } from "../providers";
 import { CardPreview } from "./card-preview";
 import { GuestNudge } from "../home/guest-nudge";
 import { SetOwnerActions } from "./own-set-actions";
-import { OfflineToggle } from "./offline-toggle";
+import { saveOffline } from "@/lib/client/offline";
 import { AiStudyTips } from "../ai/ai-study-tips";
 import { AiCardButton } from "../ai/ai-card-button";
 import { CardImage } from "../card-image";
@@ -37,6 +37,11 @@ export function SetView({ material, cards, serverData }: { material: MaterialDTO
   const { data, store } = useStudyData(viewer.kind, material.id, serverData);
   const [starred, setStarred] = useState<Set<string>>(new Set(serverData?.starred ?? []));
   const [starredOnly, setStarredOnly] = useState<boolean>(Boolean((serverData?.modeSettings.set as { starredOnly?: boolean } | undefined)?.starredOnly));
+
+  // Minden megnyitott készlet automatikusan az eszközre kerül, hogy net nélkül is gyakorolható legyen.
+  useEffect(() => {
+    if (cards.length) saveOffline({ id: material.id, title: material.title, termLang: material.termLang, definitionLang: material.definitionLang, cards });
+  }, [material.id, material.title, material.termLang, material.definitionLang, cards]);
 
   useEffect(() => {
     if (!data) return;
@@ -94,7 +99,6 @@ export function SetView({ material, cards, serverData }: { material: MaterialDTO
         {material.description ? <p className="mt-2 max-w-prose text-fg">{material.description}</p> : null}
         <div className="mt-4 flex flex-wrap gap-2">
           <SetOwnerActions materialId={material.id} isOwn={material.isOwn} />
-          <OfflineToggle material={material} cards={cards} />
           {cards.length ? <AiStudyTips materialId={material.id} /> : null}
         </div>
       </header>

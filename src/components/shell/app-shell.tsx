@@ -14,6 +14,7 @@ import { useSettings } from "../providers";
 import { InstallBar } from "./install-bar";
 import { MustChangePassword } from "./must-change-password";
 import { clearOffline } from "@/lib/client/offline";
+import { flushOutbox } from "@/lib/client/outbox";
 import { api } from "@/lib/client/api";
 
 const NAV = [
@@ -236,8 +237,9 @@ function AccountMenu() {
     (settings.theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   const logout = async () => {
+    await flushOutbox().catch(() => {});
     await api("/api/auth/logout", { method: "POST", body: {} }).catch(() => {});
-    clearOffline();
+    await clearOffline();
     window.location.href = "/";
   };
 
