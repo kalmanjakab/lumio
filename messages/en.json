@@ -452,16 +452,11 @@
     "cards": "Cards: {count}",
     "study": "Practise",
     "back": "Back",
-    "know": "I know it",
-    "dontKnow": "Not yet",
-    "flip": "Flip card",
-    "done": "Known: {known} / {total}",
-    "again": "All again",
-    "againMissed": "The ones I missed ({count})",
     "savedNote": "What you study offline stays on this device and is saved to your account automatically once you're back online.",
     "banner": "You're offline – everything works, changes will be saved later",
     "bannerPending": "You're offline – {count} changes waiting to be saved",
-    "syncing": "Saving: sending {count} changes…"
+    "syncing": "Saving: sending {count} changes…",
+    "setMissing": "This set isn't downloaded on this device. You can still use your other downloaded sets offline."
   },
   "errors": {
     "notFoundTitle": "Not found",

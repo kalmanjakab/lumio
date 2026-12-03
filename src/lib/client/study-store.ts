@@ -7,6 +7,7 @@ import { localKeys, readLocal, removeLocal, writeLocal } from "./storage";
 import type { StudyData, ProgressEntry, TestResultRecord } from "@/lib/study-types";
 import type { SrsCard } from "@/lib/srs";
 import { exportGuestActivity, recordActivity } from "./activity";
+import { saveOfflineData } from "./offline";
 
 export type { StudyData, ProgressEntry, TestResultRecord };
 
@@ -217,7 +218,11 @@ export function useStudyData(kind: Kind, materialId: string, serverData: StudyDa
   useEffect(() => {
     if (kind === "guest") setData(loadGuestStudyData(materialId));
     // Fióknál a még el nem küldött (pl. offline) és a betöltés után küldött változásokat rárakjuk a szerver adataira.
-    else setData(serverData ? withLocalChanges(materialId, serverData) : null);
+    else {
+      // A friss szerveradatot offline használatra is eltesszük.
+      if (serverData) saveOfflineData(materialId, serverData);
+      setData(serverData ? withLocalChanges(materialId, serverData) : null);
+    }
   }, [kind, materialId, serverData]);
   const store = useMemo(() => createStudyStore(kind, materialId), [kind, materialId]);
   return { data, store, ready: data !== null };

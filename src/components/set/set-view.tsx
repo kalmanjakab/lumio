@@ -40,7 +40,7 @@ export function SetView({ material, cards, serverData }: { material: MaterialDTO
 
   // Minden megnyitott készlet automatikusan az eszközre kerül, hogy net nélkül is gyakorolható legyen.
   useEffect(() => {
-    if (cards.length) saveOffline({ id: material.id, title: material.title, termLang: material.termLang, definitionLang: material.definitionLang, cards });
+    if (cards.length) saveOffline({ id: material.id, title: material.title, description: material.description, termLang: material.termLang, definitionLang: material.definitionLang, groupId: material.groupId, groupName: material.groupName, isOwn: material.isOwn, cards });
   }, [material.id, material.title, material.termLang, material.definitionLang, cards]);
 
   useEffect(() => {

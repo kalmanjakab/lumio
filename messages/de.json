@@ -452,16 +452,11 @@
     "cards": "Karten: {count}",
     "study": "Üben",
     "back": "Zurück",
-    "know": "Weiß ich",
-    "dontKnow": "Noch nicht",
-    "flip": "Karte umdrehen",
-    "done": "Gewusst: {known} / {total}",
-    "again": "Alles nochmal",
-    "againMissed": "Die nicht gewussten ({count})",
     "savedNote": "Was du offline lernst, bleibt auf dem Gerät und wird automatisch in deinem Konto gespeichert, sobald du wieder online bist.",
     "banner": "Du bist offline – alles funktioniert, Änderungen werden später gespeichert",
     "bannerPending": "Du bist offline – {count} Änderungen warten auf das Speichern",
-    "syncing": "Speichern: {count} Änderungen werden gesendet…"
+    "syncing": "Speichern: {count} Änderungen werden gesendet…",
+    "setMissing": "Dieses Set ist auf diesem Gerät nicht heruntergeladen. Deine anderen heruntergeladenen Sets kannst du auch offline nutzen."
   },
   "errors": {
     "notFoundTitle": "Nicht gefunden",

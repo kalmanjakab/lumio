@@ -5,7 +5,8 @@
 // 2) a service workerrel előre eltárolja a fontos oldalakat (főoldal, könyvtár, készletek és tanulási módok) és a képeket.
 import { api } from "./api";
 import { BUILD_ID } from "./app-update";
-import { replaceOffline, type OfflineCard } from "./offline";
+import { replaceOffline, type OfflineSet } from "./offline";
+import type { StudyData } from "@/lib/study-types";
 import { readLocal, writeLocal } from "./storage";
 
 const SYNC_KEY = "off:sync";
@@ -15,7 +16,7 @@ const CORE_PAGES = ["/", "/library", "/review", "/stats", "/notifications", "/se
 const FULL_SETS = 30;
 const MAX_PAGES = 450;
 
-type BundleSet = { id: string; title: string; termLang: string; definitionLang: string; cards: OfflineCard[] };
+type BundleSet = Omit<OfflineSet, "savedAt">;
 type SyncMark = { at: number; build: string; who: string };
 
 function postToWorker(msg: unknown, timeoutMs: number): Promise<unknown> {
@@ -62,8 +63,8 @@ export async function syncOffline(who: string, force = false): Promise<void> {
   if (!force && mark && mark.who === who && mark.build === BUILD_ID && Date.now() - mark.at < SYNC_EVERY_MS) return;
   running = true;
   try {
-    const { sets } = await api<{ sets: BundleSet[] }>("/api/offline/sets");
-    replaceOffline(sets);
+    const { sets, data } = await api<{ sets: BundleSet[]; data?: Record<string, StudyData> }>("/api/offline/sets");
+    replaceOffline(sets, data ?? {});
     const images = sets.flatMap((s) => s.cards.filter((c) => c.imageId).map((c) => `/img/${c.imageId}`));
     // Az oldalak letöltése a háttérben (service workerben) fut; akár percekig is tarthat.
     await postToWorker({ type: "flashly:warm", pages: pagesFor(sets.map((s) => s.id)), images }, 15 * 60_000);

@@ -452,16 +452,11 @@
     "cards": "Cartes : {count}",
     "study": "Réviser",
     "back": "Retour",
-    "know": "Je sais",
-    "dontKnow": "Pas encore",
-    "flip": "Retourner la carte",
-    "done": "Su : {known} / {total}",
-    "again": "Tout recommencer",
-    "againMissed": "Celles ratées ({count})",
     "savedNote": "Ce que tu révises hors ligne reste sur l'appareil et est enregistré automatiquement dans ton compte dès que tu es de nouveau en ligne.",
     "banner": "Tu es hors ligne – tout fonctionne, les modifications seront enregistrées plus tard",
     "bannerPending": "Tu es hors ligne – {count} modifications en attente d'enregistrement",
-    "syncing": "Enregistrement : envoi de {count} modifications…"
+    "syncing": "Enregistrement : envoi de {count} modifications…",
+    "setMissing": "Cette série n'est pas téléchargée sur cet appareil. Tu peux quand même utiliser tes autres séries téléchargées hors ligne."
   },
   "errors": {
     "notFoundTitle": "Introuvable",

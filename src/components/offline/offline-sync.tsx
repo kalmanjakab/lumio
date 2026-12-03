@@ -7,13 +7,14 @@ import { CloudOff, RefreshCw } from "lucide-react";
 import { syncOffline, warmCurrentPage } from "@/lib/client/offline-sync";
 import { OUTBOX_EVENT, pendingCount } from "@/lib/client/outbox";
 import { useSettings } from "../providers";
+import { writeLocal } from "@/lib/client/storage";
 
 /**
  * Offline működés mindenkinek: háttérben letölti a készleteket és oldalakat, eltárolja a megnyitott oldalt,
  * és net nélkül egy sávban jelzi, hogy offline vagy (és hány változás vár küldésre).
  */
 export function OfflineSync() {
-  const { viewer, hydrated } = useSettings();
+  const { viewer, settings, hydrated } = useSettings();
   const pathname = usePathname();
   const t = useTranslations("offline");
   const [online, setOnline] = useState(true);
@@ -31,6 +32,13 @@ export function OfflineSync() {
       window.removeEventListener("online", onOnline);
     };
   }, [who, hydrated]);
+
+  // A fiók alapadatai és a beállítások: net nélkül az offline nézet ezekkel indul (a fiók szerinti tárolással).
+  useEffect(() => {
+    if (!hydrated || window.location.pathname === "/offline") return;
+    writeLocal("off:viewer", viewer);
+    writeLocal("off:settings", settings);
+  }, [viewer, settings, hydrated]);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "production") return;

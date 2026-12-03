@@ -452,16 +452,11 @@
     "cards": "{count} kártya",
     "study": "Gyakorlás",
     "back": "Vissza",
-    "know": "Tudom",
-    "dontKnow": "Még nem",
-    "flip": "Kártya megfordítása",
-    "done": "Tudtad: {known} / {total}",
-    "again": "Újra az egész",
-    "againMissed": "A nem tudottak ({count})",
     "savedNote": "Amit net nélkül tanulsz, az eszközön marad, és amint újra van net, magától mentődik a fiókodba.",
     "banner": "Offline vagy – minden működik, a változások később mentődnek",
     "bannerPending": "Offline vagy – {count} változás vár mentésre",
-    "syncing": "Mentés: {count} változás küldése…"
+    "syncing": "Mentés: {count} változás küldése…",
+    "setMissing": "Ez a készlet nincs letöltve ezen az eszközön. A többi letöltött készletet net nélkül is használhatod."
   },
   "errors": {
     "notFoundTitle": "Nem található",

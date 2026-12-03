@@ -117,6 +117,35 @@ test.describe("Új funkciók", () => {
     await page.goto("/library");
     await expect(page.getByRole("heading", { name: "Könyvtár" })).toBeVisible();
 
+    // Ha egy oldal nincs letöltve, az offline nézet a helyi adatokból rajzolja ki ugyanazt (készlet, minden mód).
+    await page.evaluate(async (id) => {
+      for (const name of await caches.keys()) {
+        if (!name.startsWith("flashly-pages-")) continue;
+        const c = await caches.open(name);
+        for (const p of ["", "/learn", "/test", "/match", "/dictation", "/review"]) await c.delete(new URL(`/sets/${id}${p}`, location.origin).href);
+      }
+    }, s.publicSetId);
+    await page.goto(`/sets/${s.publicSetId}`);
+    await expect(page.getByRole("heading", { name: "Tanulási módok" })).toBeVisible();
+    await expect(page.getByText("Kártyák ebben a készletben (7)")).toBeVisible();
+    await page.getByRole("link", { name: "Tanulás" }).click();
+    await expect(page.getByText("Válaszd ki a helyes választ").first()).toBeVisible();
+    await page.keyboard.press("1");
+    await expect(page.getByText(/Helyes!|Ez most nem jó\./)).toBeVisible();
+    for (const [mode, text] of [
+      ["test", "Teszt indítása"],
+      ["match", "Játék indítása"],
+      ["dictation", "Hallgasd meg, és írd le"],
+    ]) {
+      await page.goto(`/sets/${s.publicSetId}/${mode}`);
+      await expect(page.getByText(text!, { exact: false }).first()).toBeVisible();
+    }
+    await page.goto("/sets/00000000-0000-4000-8000-000000000000/learn");
+    await expect(page.getByText("Ez a készlet nincs letöltve ezen az eszközön.", { exact: false })).toBeVisible();
+    // Ugyanaz a készlet csak egyszer szerepel a listában.
+    const titles = await page.locator("main ul li a span.block.truncate.font-semibold").allTextContents();
+    expect(new Set(titles).size).toBe(titles.length);
+
     // Net vissza: a várólista kiürül, és a szerver is tudja a haladást.
     await page.context().setOffline(false);
     await page.goto(target);

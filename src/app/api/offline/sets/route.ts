@@ -2,7 +2,8 @@ import { asc, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { ApiError, json, route } from "@/lib/server/http";
 import { getViewer } from "@/lib/server/auth";
-import { getRecentForUser, listAccessibleMaterials } from "@/lib/server/data";
+import { getRecentForUser, listAccessibleMaterials, loadStudyDataBulk } from "@/lib/server/data";
+import { getGlobalThresholds } from "@/lib/server/app-settings";
 import { consume } from "@/lib/server/ratelimit";
 
 export const dynamic = "force-dynamic";
@@ -46,13 +47,31 @@ export const GET = route(async (req) => {
     byMaterial.set(c.materialId, list);
   }
 
+  // A készletenkénti saját ponthatárok (ha nincs, a globális) – a teszt offline is ugyanúgy osztályoz.
+  const own = ids.length ? await db.select({ id: schema.materials.id, t: schema.materials.gradeThresholds }).from(schema.materials).where(inArray(schema.materials.id, ids)) : [];
+  const thresholdsOf = new Map(own.map((r) => [r.id, r.t]));
+  const global = await getGlobalThresholds();
+
   let total = 0;
   const sets = [];
   for (const m of ordered) {
     const list = byMaterial.get(m.id) ?? [];
     if (total + list.length > MAX_CARDS_TOTAL) break;
     total += list.length;
-    sets.push({ id: m.id, title: m.title, termLang: m.termLang, definitionLang: m.definitionLang, groupId: m.groupId, isOwn: m.isOwn, cards: list });
+    sets.push({
+      id: m.id,
+      title: m.title,
+      description: m.description,
+      termLang: m.termLang,
+      definitionLang: m.definitionLang,
+      groupId: m.groupId,
+      groupName: m.groupName,
+      isOwn: m.isOwn,
+      gradeThresholds: thresholdsOf.get(m.id) ?? global,
+      cards: list,
+    });
   }
-  return json({ sets });
+  // Fióknál a saját tanulási adatok is (haladás, ismétlés, csillagok, beállítások), hogy offline minden mód a valós állapotból induljon.
+  const data = viewer.kind === "user" ? await loadStudyDataBulk(viewer.user.id, sets.map((s) => s.id)) : {};
+  return json({ sets, data });
 });

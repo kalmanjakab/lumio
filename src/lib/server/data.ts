@@ -144,6 +144,54 @@ export async function loadStudyDataForUser(userId: string, materialId: string): 
   };
 }
 
+/** Több készlet tanulási adatai egyszerre (az offline csomaghoz). Készletenként legfeljebb 10 teszteredmény. */
+export async function loadStudyDataBulk(userId: string, ids: string[]): Promise<Record<string, StudyData>> {
+  const out: Record<string, StudyData> = {};
+  if (!ids.length) return out;
+  const loadedAt = Date.now();
+  for (const id of ids) out[id] = { modeSettings: {}, studyState: {}, progress: {}, starred: [], tests: [], matchBestMs: null, srs: {}, loadedAt };
+  const [settingsRows, stateRows, progressRows, starredRows, testRows, matchRows, reviewRows] = await Promise.all([
+    db
+      .select({ m: schema.modeSettings.materialId, mode: schema.modeSettings.mode, settings: schema.modeSettings.settings })
+      .from(schema.modeSettings)
+      .where(and(eq(schema.modeSettings.userId, userId), inArray(schema.modeSettings.materialId, ids))),
+    db
+      .select({ m: schema.studyState.materialId, mode: schema.studyState.mode, state: schema.studyState.state })
+      .from(schema.studyState)
+      .where(and(eq(schema.studyState.userId, userId), inArray(schema.studyState.materialId, ids))),
+    db
+      .select({ m: schema.cardProgress.materialId, cardId: schema.cardProgress.cardId, level: schema.cardProgress.level, streak: schema.cardProgress.streak, wrong: schema.cardProgress.wrongCount, at: schema.cardProgress.lastStudiedAt })
+      .from(schema.cardProgress)
+      .where(and(eq(schema.cardProgress.userId, userId), inArray(schema.cardProgress.materialId, ids))),
+    db
+      .select({ m: schema.starredCards.materialId, cardId: schema.starredCards.cardId })
+      .from(schema.starredCards)
+      .where(and(eq(schema.starredCards.userId, userId), inArray(schema.starredCards.materialId, ids))),
+    db
+      .select()
+      .from(schema.testResults)
+      .where(and(eq(schema.testResults.userId, userId), inArray(schema.testResults.materialId, ids)))
+      .orderBy(desc(schema.testResults.createdAt))
+      .limit(1500),
+    db
+      .select({ m: schema.matchBestTimes.materialId, bestMs: schema.matchBestTimes.bestMs })
+      .from(schema.matchBestTimes)
+      .where(and(eq(schema.matchBestTimes.userId, userId), inArray(schema.matchBestTimes.materialId, ids))),
+    db.select().from(schema.cardReviews).where(and(eq(schema.cardReviews.userId, userId), inArray(schema.cardReviews.materialId, ids))),
+  ]);
+  for (const r of settingsRows) if (out[r.m]) out[r.m]!.modeSettings[r.mode] = r.settings;
+  for (const r of stateRows) if (out[r.m]) out[r.m]!.studyState[r.mode] = r.state;
+  for (const p of progressRows) if (out[p.m]) out[p.m]!.progress[p.cardId] = { level: p.level, streak: p.streak, wrong: p.wrong, at: p.at.getTime() };
+  for (const r of starredRows) out[r.m]?.starred.push(r.cardId);
+  for (const r of testRows) {
+    const d = out[r.materialId];
+    if (d && d.tests.length < 10) d.tests.push(toTestRecord(r));
+  }
+  for (const r of matchRows) if (out[r.m]) out[r.m]!.matchBestMs = r.bestMs;
+  for (const r of reviewRows) if (out[r.materialId]) out[r.materialId]!.srs[r.cardId] = rowToSrs(r);
+  return out;
+}
+
 export function toTestRecord(r: typeof schema.testResults.$inferSelect): TestResultRecord {
   return {
     id: r.id,

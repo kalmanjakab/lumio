@@ -97,3 +97,31 @@ describe("Offline előtöltés", () => {
     expect(many).not.toContain("/sets/s100/match");
   });
 });
+
+describe("Offline készletlista", () => {
+  it("az azonos tartalmú készletet csak egyszer mutatja (a saját példány marad), a tanulási adatot is eltárolja", async () => {
+    const off = await import("@/lib/client/offline");
+    const cards = [
+      { id: "c1", term: "dog", definition: "kutya" },
+      { id: "c2", term: "cat", definition: "macska" },
+    ];
+    const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    off.replaceOffline(
+      [
+        { id: A, title: "Unit 4", termLang: "en", definitionLang: "hu", isOwn: false, cards },
+        { id: B, title: "Unit 4", termLang: "en", definitionLang: "hu", isOwn: true, cards: cards.map((c, i) => ({ ...c, id: `d${i}` })) },
+        { id: C, title: "Unit 4", termLang: "en", definitionLang: "hu", cards: [cards[0]!] },
+      ],
+      { [B]: { ...base(), starred: ["d0"] } },
+    );
+    const list = off.dedupeOffline(off.listOffline()).map((s) => s.id);
+    expect(list.sort()).toEqual([B, C].sort());
+    expect(off.readOfflineData(B)?.starred).toEqual(["d0"]);
+    // Ami kikerül a csomagból, annak az adata is törlődik.
+    off.replaceOffline([{ id: C, title: "Unit 4", termLang: "en", definitionLang: "hu", cards }]);
+    expect(off.readOfflineData(B)).toBeNull();
+    expect(off.listOffline().map((s) => s.id)).toEqual([C]);
+  });
+});
